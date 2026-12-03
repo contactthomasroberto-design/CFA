@@ -267,8 +267,8 @@
   add('anova', '10.2', 'R², SEE and F from ANOVA', () => {
     const n = I(20, 60), sst = R(200, 800, 0), r2 = R(0.2, 0.8, 2); const rss = sst * r2, sse = sst - rss;
     const F = (rss / 1) / (sse / (n - 2)), see = Math.sqrt(sse / (n - 2));
-    return { q: `Simple regression, n = ${n}. SST = ${sst}, RSS (explained) = ${f(rss, 1)}. What is the F-statistic?`, a: F, tol: 0.05, unit: '',
-      steps: [`SSE = SST − RSS = ${f(sse, 1)}`, `$R^2 = RSS/SST = ${f(r2, 2)}$`, `MSR = RSS/1 = ${f(rss, 1)}; MSE = SSE/(n−2) = ${f(sse / (n - 2), 3)}`, `$F = MSR/MSE = ${f(F, 2)}$; SEE = √MSE = ${f(see, 3)}`] };
+    return { q: `Simple regression, n = ${n}. SST = ${sst}, SSR (explained) = ${f(rss, 1)}. What is the F-statistic?`, a: F, tol: 0.05, unit: '',
+      steps: [`SSE = SST − SSR = ${f(sse, 1)}`, `$R^2 = SSR/SST = ${f(r2, 2)}$`, `MSR = SSR/1 = ${f(rss, 1)}; MSE = SSE/(n−2) = ${f(sse / (n - 2), 3)}`, `$F = MSR/MSE = ${f(F, 2)}$; SEE = √MSE = ${f(see, 3)}`] };
   });
   add('predict', '10.3', 'Predicted value from a regression', () => {
     const b0 = R(-2, 3, 2), b1 = R(0.3, 1.8, 2), x = R(1, 10, 1);
