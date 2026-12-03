@@ -189,7 +189,7 @@
     let qs = m.mcqItems.filter(q => q.pre);
     if (qs.length < 4) qs = qs.concat(m.mcqItems.filter(q => !q.pre).slice(0, 5 - qs.length));
     v.innerHTML = `<div class="intro"><p><strong>Avant de lire :</strong> réponds à ces questions même si tu ne connais pas la réponse. Se tromper ici est normal et utile : chercher une réponse prépare ton cerveau à la retenir pendant la lecture (effet prétest). Ces réponses ne comptent pas dans tes stats.</p></div><div id="q"></div>`;
-    runQueue($('#q', v), shuffle(qs), { mode: 'pre', onEnd: () => `<button class="btn" id="nx">Passer à la lecture →</button>`, after: el => $('#nx', el).onclick = next });
+    runQueue($('#q', v), shuffle(qs), { key: `m:${m.id}:pre`, mode: 'pre', onEnd: () => `<button class="btn" id="nx">Passer à la lecture →</button>`, after: el => $('#nx', el).onclick = next });
   }
 
   function stepRead(v, m, next) {
@@ -214,13 +214,15 @@
       <button class="btn" id="check">Comparer avec les points clés</button>
       <div id="chk" hidden>
         <h3>Points clés</h3>
-        <div class="checks">${m.recall.map((p, i) => `<label><input type="checkbox" data-i="${i}"><span>${il(p)}</span></label>`).join('')}</div>
+        <div class="checks">${m.recall.map((p, i) => `<label><input type="checkbox" data-i="${i}" ${(st.recallChecked || []).includes(i) ? 'checked' : ''}><span>${il(p)}</span></label>`).join('')}</div>
         <p class="muted" id="score"></p>
         <button class="btn" id="nx">Continuer vers les cartes →</button>
       </div>`;
     $('#dump', v).oninput = e => { st.dump = e.target.value; Store.save(); };
-    $('#check', v).onclick = () => { $('#chk', v).hidden = false; $('#check', v).hidden = true; };
-    const upd = () => { const n = v.querySelectorAll('.checks input:checked').length; $('#score', v).textContent = `${n}/${m.recall.length} points retrouvés. Les points manqués reviendront dans les cartes.`; st.recallScore = n / m.recall.length; Store.save(); };
+    const showChk = () => { $('#chk', v).hidden = false; $('#check', v).hidden = true; st.recallOpen = true; Store.save(); };
+    $('#check', v).onclick = showChk;
+    if (st.recallOpen) showChk();
+    const upd = () => { const n = v.querySelectorAll('.checks input:checked').length; $('#score', v).textContent = `${n}/${m.recall.length} points retrouvés. Les points manqués reviendront dans les cartes.`; st.recallScore = n / m.recall.length; st.recallChecked = [...v.querySelectorAll('.checks input:checked')].map(x => +x.dataset.i); Store.save(); };
     v.querySelectorAll('.checks input').forEach(c => c.onchange = upd);
     $('#nx', v).onclick = next;
   }
@@ -229,7 +231,7 @@
     const unseen = m.cardItems.filter(c => !itemState(c.id));
     const items = unseen.length ? unseen : m.cardItems;
     v.innerHTML = `<div class="intro"><p><strong>Apprentissage initial :</strong> ${items.length} cartes. Essaie de formuler la réponse <em>avant</em> de la révéler. Une carte ratée revient dans la session jusqu'à ce que tu la réussisses (réapprentissage jusqu'au critère).</p></div><div id="q"></div>`;
-    runQueue($('#q', v), items, { mode: 'learn', onEnd: () => `<button class="btn" id="nx">Continuer →</button>`, after: el => $('#nx', el).onclick = next });
+    runQueue($('#q', v), items, { key: `m:${m.id}:cards`, mode: 'learn', onEnd: () => `<button class="btn" id="nx">Continuer →</button>`, after: el => $('#nx', el).onclick = next });
   }
 
   function stepCalc(v, m, next) {
@@ -238,13 +240,13 @@
     const box = $('#g', v);
     let order = [];
     gens.forEach(g => { order.push([g, 'worked'], [g, 'solve'], [g, 'solve']); });
-    runGens(box, order);
-    $('#nxstep', v).onclick = next;
+    runGens(box, order, `calc:${m.id}`);
+    $('#nxstep', v).onclick = () => { delete (S().sessions || {})[`calc:${m.id}`]; next(); };
   }
 
   function stepMcq(v, m, next) {
     v.innerHTML = `<div class="intro"><p><strong>QCM.</strong> Indique d'abord ta confiance, puis réponds. Les erreurs commises en étant sûr de soi sont les mieux corrigées : elles seront reprogrammées plus tôt.</p></div><div id="q"></div>`;
-    runQueue($('#q', v), shuffle(m.mcqItems), { mode: 'learn', onEnd: () => `<button class="btn" id="nx">Terminer le module →</button>`, after: el => $('#nx', el).onclick = next });
+    runQueue($('#q', v), shuffle(m.mcqItems), { key: `m:${m.id}:mcq`, mode: 'learn', onEnd: () => `<button class="btn" id="nx">Terminer le module →</button>`, after: el => $('#nx', el).onclick = next });
   }
 
   function stepDone(v, m) {
@@ -256,12 +258,34 @@
   // ---------------- generic item session (cards + MCQ) ----------------
   // modes: 'pre' (no scheduling), 'learn' (first exposure → FSRS), 'review' (FSRS), 'exam' (no feedback until end)
   function runQueue(el, items, cfg) {
-    const queue = items.slice();
-    const first = {}; // first-try result per item
+    let queue = items.slice();
+    let first = {}; // first-try result per item
     let done = 0, correct = 0;
-    const total = items.length;
-    const mods = {};
+    let total = items.length;
+    let mods = {};
+    let current = null;
+    // ---- resume an interrupted session (saved after every answer) ----
+    const SK = cfg.key;
+    const sessions = S().sessions = S().sessions || {};
+    const saved = SK && sessions[SK];
+    if (saved && saved.remaining && saved.remaining.length) {
+      const rest = saved.remaining.map(id => CFA.item(id)).filter(Boolean);
+      if (rest.length) {
+        queue = rest; first = saved.first || {}; done = saved.done || 0; correct = saved.correct || 0;
+        total = saved.total || (done + rest.length); mods = saved.mods || {};
+        if (cfg.restore) cfg.restore(saved.extra);
+        cfg.resumed = true;
+      }
+    }
+    function persist() {
+      if (!SK) return;
+      const remaining = (current ? [current] : []).concat(queue).map(x => x.id);
+      sessions[SK] = { remaining, first, done, correct, total, mods, t: Date.now(), extra: cfg.extra ? cfg.extra() : null };
+      Store.save();
+    }
+    function clearSession() { if (SK && sessions[SK]) { delete sessions[SK]; Store.save(); } }
     function finish() {
+      current = null; clearSession();
       // successive-relearning bookkeeping per module (review sessions)
       if (cfg.mode === 'review') {
         Object.entries(mods).forEach(([mid, r]) => {
@@ -288,12 +312,16 @@
       }
       if (g === 1 && cfg.mode !== 'pre') { queue.splice(Math.min(queue.length, 3 + Math.floor(Math.random() * 3)), 0, it); }
       else done++;
+      current = null; persist();
       show();
     }
     function show() {
       const it = queue.shift();
       if (!it) return finish();
-      const prog = `<div class="qprog"><div class="bar sm"><i style="width:${done / total * 100}%"></i></div><span class="muted">${done}/${total}</span></div>`;
+      current = it; persist();
+      const resumeNote = cfg.resumed ? `<p class="resume">Reprise là où tu t'étais arrêté.</p>` : '';
+      cfg.resumed = false;
+      const prog = `${resumeNote}<div class="qprog"><div class="bar sm"><i style="width:${done / total * 100}%"></i></div><span class="muted">${done}/${total}</span></div>`;
       const tag = cfg.showModule ? `<span class="tag">${it.mid} · ${h(CFA.module(it.mid).title)}</span>` : '';
       if (it.type === 'card') showCard(it, prog, tag); else showMcq(it, prog, tag);
     }
@@ -334,7 +362,7 @@
         el.querySelectorAll('.opts button').forEach((b, j) => { b.disabled = true; if (opts_[j].ok) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
         let g = ok ? (conf === 2 ? 3 : conf === 1 ? 3 : 2) : 1;
         const hc = !ok && conf === 2;
-        if (cfg.mode === 'exam') { cfg.record(it, ok); if (ok) correct++; done++; return show(); }
+        if (cfg.mode === 'exam') { cfg.record(it, ok); if (ok) correct++; done++; current = null; persist(); return show(); }
         const fb = $('.fb', el); fb.hidden = false;
         fb.innerHTML = `<strong>${ok ? (conf === 0 ? 'Correct — mais tu devinais : la question reviendra vite.' : 'Correct.') : (hc ? 'Faux alors que tu étais certain : c\'est l\'erreur la plus utile à corriger. Lis bien l\'explication.' : 'Faux.')}</strong> ${il(it.expl)}`;
         $('#act', el).innerHTML = `<button class="btn wide" id="nx">Suivant <kbd>espace</kbd></button>`;
@@ -351,9 +379,17 @@
   document.addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return; if (key) key(e); });
 
   // ---------------- generators session ----------------
-  function runGens(el, order, onEnd) {
+  function runGens(el, order, key) {
     let i = 0;
+    const sessions = S().sessions = S().sessions || {};
+    if (key && sessions[key] && sessions[key].i < sessions[key].order.length) {
+      const sv = sessions[key];
+      const restored = sv.order.map(([gid, mo]) => [GENS[gid], mo]).filter(x => x[0]);
+      if (restored.length === sv.order.length) { order = restored; i = sv.i; }
+    }
+    const persist = () => { if (key) { sessions[key] = { i, order: order.map(([g, mo]) => [g.id, mo]) }; Store.save(); } };
     function show() {
+      persist();
       if (i >= order.length) { el.innerHTML = `<section class="box center"><p>Série terminée.</p><button class="btn ghost" id="again">Encore une série</button></section>`; $('#again', el).onclick = () => { i = 0; show(); }; return; }
       const [g, mode] = order[i];
       const p = g.make();
@@ -384,6 +420,15 @@
 
   // ---------------- REVIEW ----------------
   route(/^\/revision$/, () => {
+    const sess = S().sessions || {};
+    if (sess.review && sess.review.remaining.length) {
+      app.innerHTML = `<h1>Révisions</h1><div id="q"></div>`;
+      return runQueue($('#q'), [], { key: 'review', mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/revision">Continuer</a> <a class="btn ghost" href="#/">Accueil</a>' });
+    }
+    if (sess.bonus && sess.bonus.remaining.length) {
+      app.innerHTML = '<h1>Session bonus</h1><div id="q"></div>';
+      return runQueue($('#q'), [], { key: 'bonus', mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/">Accueil</a>' });
+    }
     const due = dueItems();
     if (!due.length) {
       const learned = CFA.modules().filter(isLearned);
@@ -395,7 +440,7 @@
         const now = Date.now();
         const items = CFA.items().filter(it => itemState(it.id)).sort((a, b) => FSRS.currentR(itemState(a.id), now) - FSRS.currentR(itemState(b.id), now)).slice(0, 20);
         app.innerHTML = '<h1>Session bonus</h1><div id="q"></div>';
-        runQueue($('#q'), interleave(items), { mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/">Accueil</a>' });
+        runQueue($('#q'), interleave(items), { key: 'bonus', mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/">Accueil</a>' });
       };
       return;
     }
@@ -404,7 +449,7 @@
     const now = Date.now();
     const sorted = due.sort((a, b) => ((itemState(b.id).hc || 0) - (itemState(a.id).hc || 0)) || (FSRS.currentR(itemState(a.id), now) - FSRS.currentR(itemState(b.id), now))).slice(0, limit);
     app.innerHTML = `<h1>Révisions</h1><p class="muted">${due.length} éléments dus, mélangés entre chapitres (pratique entrelacée).</p><div id="q"></div>`;
-    runQueue($('#q'), interleave(sorted), { mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/">Accueil</a>' });
+    runQueue($('#q'), interleave(sorted), { key: 'review', mode: 'review', showModule: true, onEnd: () => '<a class="btn" href="#/">Accueil</a>' });
   });
 
   // ---------------- PRACTICE (interleaved calculations) ----------------
@@ -442,25 +487,39 @@
         <label>Périmètre <select id="sc"><option value="l">Modules appris (${learnedOnly.length})</option><option value="a">Tout le livre</option></select></label>
       </div><button class="btn" id="go">Commencer</button></section>
       ${S().exams.length ? `<section class="box"><h3>Historique</h3>${S().exams.slice(-8).reverse().map(e => `<div class="trow"><span>${new Date(e.t).toLocaleDateString('fr-CH')}</span><div class="bar sm"><i style="width:${e.ok / e.n * 100}%"></i></div><span>${e.ok}/${e.n}</span></div>`).join('')}</section>` : ''}`;
+    const sv = (S().sessions || {}).exam;
+    if (sv && sv.remaining && sv.remaining.length) {
+      $('#go').insertAdjacentHTML('beforebegin', `<p class="resume">Un examen est en cours (${sv.done}/${sv.total} questions faites).</p>`);
+      $('#go').insertAdjacentHTML('afterend', ` <button class="btn" id="resume">Reprendre l'examen</button> <button class="btn ghost" id="drop">Abandonner</button>`);
+      $('#resume').onclick = () => runExam([]);
+      $('#drop').onclick = () => { delete S().sessions.exam; Store.save(); render(); };
+    }
+    function runExam(pool) {
+      let res = [], t0 = Date.now(), budget = pool.length;
+      app.innerHTML = `<h1>Examen blanc</h1><p class="muted" id="clock"></p><div id="q"></div>`;
+      const clock = setInterval(() => { const c = $('#clock'); if (!c) return clearInterval(clock); const s = Math.round((Date.now() - t0) / 1000); c.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · budget ${Math.round(budget * 1.5)} min`; }, 1000);
+      runQueue($('#q'), pool, {
+        key: 'exam', mode: 'exam', record: (it, ok) => res.push({ it, ok }),
+        extra: () => ({ res: res.map(r => [r.it.id, r.ok]), t0, budget }),
+        restore: x => { if (!x) return; res = (x.res || []).map(([id, ok]) => ({ it: CFA.item(id), ok })).filter(r => r.it); t0 = x.t0 || t0; budget = x.budget || budget; },
+        onEnd: () => {
+          clearInterval(clock);
+          const ok = res.filter(r => r.ok).length;
+          S().exams.push({ t: Date.now(), n: res.length, ok, min: Math.round((Date.now() - t0) / 60000) }); Store.save();
+          const byM = {}; res.forEach(r => { byM[r.it.mid] = byM[r.it.mid] || [0, 0]; byM[r.it.mid][1]++; if (r.ok) byM[r.it.mid][0]++; });
+          return `<p>${Math.round(ok / Math.max(1, res.length) * 100)}% (seuil de réussite estimé du CFA : ~65–70 %)</p>
+            <div class="left">${Object.entries(byM).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([mid, [a, b]]) => `<div class="trow"><a href="#/m/${mid}">${mid}</a><div class="bar sm"><i style="width:${a / b * 100}%"></i></div><span>${a}/${b}</span></div>`).join('')}</div>
+            <h3 class="left">Corrigé</h3><div class="left review">${res.map(r => `<details><summary class="${r.ok ? 'okc' : 'koc'}">${r.ok ? '✓' : '✗'} ${il(r.it.q)}</summary><p><strong>${il(r.it.opts.find(o => o.ok).t)}</strong></p><p class="muted">${il(r.it.expl)}</p></details>`).join('')}</div>`;
+        }
+      });
+    }
     $('#go').onclick = () => {
       const n = +$('#n').value, all = $('#sc').value === 'a';
       const mods = all ? CFA.modules() : learnedOnly;
       const pool = shuffle(mods.flatMap(m => m.mcqItems)).slice(0, n);
       if (!pool.length) return alert('Aucune question disponible : apprends d\'abord un module.');
-      const res = []; const t0 = Date.now();
-      app.innerHTML = `<h1>Examen blanc</h1><p class="muted" id="clock"></p><div id="q"></div>`;
-      const clock = setInterval(() => { const c = $('#clock'); if (!c) return clearInterval(clock); const s = Math.round((Date.now() - t0) / 1000); c.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · budget ${Math.round(pool.length * 1.5)} min`; }, 1000);
-      runQueue($('#q'), pool, {
-        mode: 'exam', record: (it, ok) => res.push({ it, ok }), onEnd: () => {
-          clearInterval(clock);
-          const ok = res.filter(r => r.ok).length;
-          S().exams.push({ t: Date.now(), n: res.length, ok, min: Math.round((Date.now() - t0) / 60000) }); Store.save();
-          const byM = {}; res.forEach(r => { byM[r.it.mid] = byM[r.it.mid] || [0, 0]; byM[r.it.mid][1]++; if (r.ok) byM[r.it.mid][0]++; });
-          return `<p>${Math.round(ok / res.length * 100)}% (seuil de réussite estimé du CFA : ~65–70 %)</p>
-            <div class="left">${Object.entries(byM).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([mid, [a, b]]) => `<div class="trow"><a href="#/m/${mid}">${mid}</a><div class="bar sm"><i style="width:${a / b * 100}%"></i></div><span>${a}/${b}</span></div>`).join('')}</div>
-            <h3 class="left">Corrigé</h3><div class="left review">${res.map(r => `<details><summary class="${r.ok ? 'okc' : 'koc'}">${r.ok ? '✓' : '✗'} ${il(r.it.q)}</summary><p><strong>${il(r.it.opts.find(o => o.ok).t)}</strong></p><p class="muted">${il(r.it.expl)}</p></details>`).join('')}</div>`;
-        }
-      });
+      delete (S().sessions || {}).exam;
+      runExam(pool);
     };
   });
 

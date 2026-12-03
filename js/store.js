@@ -19,6 +19,7 @@
   }
   function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   window.addEventListener('beforeunload', saveNow);
+  window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
   const dayKey = (t) => { const d = new Date(FSRS.startOfDay(t || Date.now())); return d.toISOString().slice(0, 10); };
