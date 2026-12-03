@@ -283,12 +283,6 @@
   });
 
   // ---------- Economics ----------
-  add('elast', '12.1', 'Own-price elasticity of demand', () => {
-    const a = R(50, 200, 0), b = R(1, 6, 1), p = R(5, a / b / 1.5, 1);
-    const q = a - b * p, e = -b * p / q;
-    return { q: `Demand: Q = ${a} − ${b}P. Own-price elasticity at P = ${p}?`, a: e, tol: 0.01, unit: '',
-      steps: [`Q = ${f(q, 2)}`, `$E_P = \\dfrac{\\Delta Q}{\\Delta P}\\cdot\\dfrac{P}{Q} = -${b}\\times\\dfrac{${p}}{${f(q, 2)}} = ${f(e, 3)}$`, Math.abs(e) > 1 ? 'Elastic (|E| > 1): a price cut raises total revenue.' : 'Inelastic (|E| < 1): a price rise raises total revenue.'] };
-  });
   add('hhi', '12.3', 'Herfindahl-Hirschman Index', () => {
     const s = [R(0.15, 0.35, 2), R(0.1, 0.25, 2), R(0.05, 0.15, 2), R(0.05, 0.1, 2)];
     const h = s.reduce((a, x) => a + x * x, 0);
