@@ -1,0 +1,4 @@
+# Never commit the book itself (copyrighted) — it is loaded locally in the app.
+*.pdf
+book*.txt
+.DS_Store
