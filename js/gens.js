@@ -220,7 +220,7 @@
     return { q: `Sample standard deviation ${s}%, n = ${n}. Standard error of the mean?`, a: s / Math.sqrt(n), tol: 0.005, unit: '%',
       steps: [`$s_{\\bar X} = s/\\sqrt n = ${s}/${Math.sqrt(n)} = ${f(s / Math.sqrt(n), 3)}$`] };
   });
-  add('ci', '7.1', 'Confidence interval for the mean (z)', () => {
+  add('ci', '8.1', 'Confidence interval for the mean (z)', () => {
     const m = R(4, 12, 1), s = R(8, 20, 1), n = pick([36, 49, 64, 100]); const lv = pick([[90, 1.645], [95, 1.96], [99, 2.575]]);
     const se = s / Math.sqrt(n), up = m + lv[1] * se;
     return { q: `Sample mean ${m}%, σ = ${s}%, n = ${n}. Upper bound of the ${lv[0]}% confidence interval?`, a: up, tol: 0.01, unit: '%',
@@ -228,7 +228,7 @@
   });
 
   // ---------- Reading 8 ----------
-  add('ttest', '8.1', 'Test statistic for a mean', () => {
+  add('ttest', '8.2', 'Test statistic for a mean', () => {
     const m = R(1, 4, 2), mu0 = 0, s = R(3, 9, 2), n = pick([25, 36, 49, 64]);
     const t = (m - mu0) / (s / Math.sqrt(n));
     return { q: `H0: μ = 0. Sample mean ${m}%, s = ${s}%, n = ${n}. Value of the t-statistic?`, a: t, tol: 0.01, unit: '',
@@ -310,7 +310,7 @@
     return { q: `EUR/USD = ${f(a, 4)} (EUR per USD) and USD/GBP = ${f(b, 4)} (USD per GBP). What is EUR/GBP (EUR per GBP)?`, a: a * b, tol: 0.0005, unit: '',
       steps: ['Chain so that USD cancels: (EUR/USD) × (USD/GBP) = EUR/GBP', `${f(a, 4)} × ${f(b, 4)} = ${f(a * b, 4)}`] };
   });
-  add('fxchg', '19.1', 'Percentage change of a currency', () => {
+  add('fxchg', '18.1', 'Percentage change of a currency', () => {
     const s0 = R(1.1, 1.4, 4), s1 = +(s0 * R(0.9, 1.1, 3)).toFixed(4);
     const base = s1 / s0 - 1, price = s0 / s1 - 1;
     return { q: `USD/EUR (USD per EUR) moves from ${f(s0, 4)} to ${f(s1, 4)}. % change in the value of the USD (in %)?`, a: price * 100, tol: 0.02, unit: '%',
@@ -352,7 +352,7 @@
     return { q: `Outlay ${c0}; cash flows ${cfs.slice(1).join(', ')} (years 1–${n}). IRR (in %)?`, a: v * 100, tol: 0.05, unit: '%',
       steps: [`IRR is the rate where NPV = 0 → CF0 = −${c0}, ${cfs.slice(1).map((c, i) => 'C' + (i + 1) + '=' + c).join(', ')} → IRR = ${pc(v)}`] };
   });
-  add('roic', '24.2', 'ROIC vs cost of capital', () => {
+  add('roic', '24.1', 'ROIC vs cost of capital', () => {
     const nopat = I(50, 200), ic = I(400, 1500), wacc = R(0.06, 0.12, 2);
     return { q: `After-tax operating profit ${nopat}, average invested capital ${ic}. ROIC (in %)?`, a: nopat / ic * 100, tol: 0.02, unit: '%',
       steps: [`ROIC = after-tax operating profit / average invested capital = ${nopat}/${ic} = ${pc(nopat / ic)}`, `Versus a cost of capital of ${pc(wacc, 0)}: ${nopat / ic > wacc ? 'value is created' : 'value is destroyed'}.`] };

@@ -234,12 +234,12 @@
 
   function stepCalc(v, m, next) {
     const gens = m.gens.map(g => GENS[g]).filter(Boolean);
-    v.innerHTML = `<div class="intro"><p><strong>Calculs.</strong> Chaque type commence par un exemple résolu à étudier, puis des problèmes à résoudre seul (nombres aléatoires, donc jamais deux fois le même). Utilise ta calculatrice BA II Plus.</p></div><div id="g"></div><button class="btn ghost" id="nx">Passer aux QCM →</button>`;
+    v.innerHTML = `<div class="intro"><p><strong>Calculs.</strong> Chaque type commence par un exemple résolu à étudier, puis des problèmes à résoudre seul (nombres aléatoires, donc jamais deux fois le même). Utilise ta calculatrice BA II Plus.</p></div><div id="g"></div><button class="btn ghost" id="nxstep">Passer aux QCM →</button>`;
     const box = $('#g', v);
     let order = [];
     gens.forEach(g => { order.push([g, 'worked'], [g, 'solve'], [g, 'solve']); });
-    runGens(box, order, () => { st => 0; });
-    $('#nx', v).onclick = next;
+    runGens(box, order);
+    $('#nxstep', v).onclick = next;
   }
 
   function stepMcq(v, m, next) {
@@ -270,7 +270,7 @@
         Store.save();
       }
       el.innerHTML = `<section class="box center"><h2>Session terminée</h2>
-        <p class="big">${correct}/${total}</p><p class="muted">réussis du premier coup</p>
+        <p class="big">${correct}/${total}</p><p class="muted">${cfg.mode === 'exam' ? 'bonnes réponses' : 'réussis du premier coup'}</p>
         ${cfg.onEnd ? cfg.onEnd() : ''}</section>`;
       if (cfg.after) cfg.after(el);
     }
@@ -319,7 +319,7 @@
     }
     function showMcq(it, prog, tag) {
       const opts_ = shuffle(it.opts);
-      let conf = cfg.mode === 'pre' ? 0 : null;
+      let conf = (cfg.mode === 'pre' || cfg.mode === 'exam') ? 0 : null;
       el.innerHTML = `${prog}<div class="card">${tag}<div class="front">${il(it.q)}</div>
         ${cfg.mode !== 'pre' && cfg.mode !== 'exam' ? `<div class="conf"><span class="muted">Confiance :</span>${['Je devine', 'Plutôt sûr', 'Certain'].map((c, i) => `<button data-c="${i}">${c}</button>`).join('')}</div>` : ''}
         <div class="opts">${opts_.map((o, i) => `<button data-i="${i}" ${conf === null ? 'disabled' : ''}><span>${'ABC'[i] || i + 1}</span>${il(o.t)}</button>`).join('')}</div>
@@ -334,7 +334,7 @@
         el.querySelectorAll('.opts button').forEach((b, j) => { b.disabled = true; if (opts_[j].ok) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
         let g = ok ? (conf === 2 ? 3 : conf === 1 ? 3 : 2) : 1;
         const hc = !ok && conf === 2;
-        if (cfg.mode === 'exam') { cfg.record(it, ok); done++; return show(); }
+        if (cfg.mode === 'exam') { cfg.record(it, ok); if (ok) correct++; done++; return show(); }
         const fb = $('.fb', el); fb.hidden = false;
         fb.innerHTML = `<strong>${ok ? (conf === 0 ? 'Correct — mais tu devinais : la question reviendra vite.' : 'Correct.') : (hc ? 'Faux alors que tu étais certain : c\'est l\'erreur la plus utile à corriger. Lis bien l\'explication.' : 'Faux.')}</strong> ${il(it.expl)}`;
         $('#act', el).innerHTML = `<button class="btn wide" id="nx">Suivant <kbd>espace</kbd></button>`;
